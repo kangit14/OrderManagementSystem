@@ -1,6 +1,6 @@
 
 trigger:
-  - master
+- master
 
 pool:
   vmImage: 'ubuntu-latest'
@@ -8,45 +8,83 @@ pool:
 variables:
   buildConfiguration: 'Release'
 
-steps:
+stages:
 
-# Install .NET SDK
-- task: UseDotNet@2
-  displayName: 'Install .NET SDK'
-  inputs:
-    packageType: 'sdk'
-    version: '8.x'
+# -------------------------
+# CI - BUILD STAGE
+# -------------------------
+- stage: Build
+  displayName: 'Build and Publish API'
 
-# Restore NuGet packages
-- task: DotNetCoreCLI@2
-  displayName: 'Restore Packages'
-  inputs:
-    command: 'restore'
-    projects: '**/OrderManagement.API.csproj'
+  jobs:
+  - job: BuildJob
+    steps:
 
-# Build API
-- task: DotNetCoreCLI@2
-  displayName: 'Build API'
-  inputs:
-    command: 'build'
-    projects: '**/OrderManagement.API.csproj'
-    arguments: '--configuration $(buildConfiguration)'
+    - task: UseDotNet@2
+      inputs:
+        packageType: 'sdk'
+        version: '10.x'
 
-# Publish API
-- task: DotNetCoreCLI@2
-  displayName: 'Publish API'
-  inputs:
-    command: 'publish'
-    publishWebProjects: false
-    projects: '**/OrderManagement.API.csproj'
-    arguments: '--configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)'
-    zipAfterPublish: true
+    - task: DotNetCoreCLI@2
+      displayName: 'Restore NuGet Packages'
+      inputs:
+        command: 'restore'
+        projects: '**/OrderManagement.API.csproj'
 
-# Deploy to Azure App Service
-- task: AzureWebApp@1
+    - task: DotNetCoreCLI@2
+      displayName: 'Build API'
+      inputs:
+        command: 'build'
+        projects: '**/OrderManagement.API.csproj'
+        arguments: '--configuration $(buildConfiguration) --no-restore'
+
+    - task: DotNetCoreCLI@2
+      displayName: 'Publish API'
+      inputs:
+        command: 'publish'
+        publishWebProjects: false
+        projects: '**/OrderManagement.API.csproj'
+        arguments: '--configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)/publish'
+        zipAfterPublish: false
+
+    - task: ArchiveFiles@2
+      displayName: 'Create Deployment ZIP'
+      inputs:
+        rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/publish'
+        includeRootFolder: false
+        archiveType: 'zip'
+        archiveFile: '$(Build.ArtifactStagingDirectory)/OrderManagement.API.zip'
+        replaceExistingArchive: true
+
+    - task: PublishPipelineArtifact@1
+      displayName: 'Publish Build Artifact'
+      inputs:
+        targetPath: '$(Build.ArtifactStagingDirectory)/OrderManagement.API.zip'
+        artifact: 'drop'
+
+# -------------------------
+# CD - DEPLOY STAGE
+# -------------------------
+- stage: Deploy
   displayName: 'Deploy to Azure App Service'
-  inputs:
-    azureSubscription: 'OrderManagement-Azure-Connection'
-    appType: 'webApp'
-    appName: 'YOUR-AZURE-WEBAPP-NAME'
-    package: '$(Build.ArtifactStagingDirectory)/**/*.zip'
+  dependsOn: Build
+  condition: succeeded()
+
+  jobs:
+  - job: DeployJob
+    steps:
+
+    - task: DownloadPipelineArtifact@2
+      displayName: 'Download Build Artifact'
+      inputs:
+        buildType: 'current'
+        artifactName: 'drop'
+        targetPath: '$(Pipeline.Workspace)/drop'
+
+    - task: AzureWebApp@1
+      displayName: 'Deploy .NET API'
+      inputs:
+        azureSubscription: 'OrderManagement-Azure-Connection'
+        appType: 'webAppLinux'
+        appName: 'kangitwebapi'
+        package: '$(Pipeline.Workspace)/drop/OrderManagement.API.zip'
