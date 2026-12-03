@@ -38,12 +38,11 @@ var app = builder.Build();
 app.UseCors("NexoraPolicy");
 
 
-if (app.Environment.IsDevelopment())
-{
+
     app.UseSwagger();
     app.UseSwaggerUI();
     //app.MapOpenApi();
-}
+
 app.UseHttpsRedirection();
 app.UseCors();
 app.MapControllers();
