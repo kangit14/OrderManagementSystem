@@ -33,18 +33,25 @@ builder.Services.AddCors(options =>
     });
 });
 
+
 var app = builder.Build();
+
+app.UseSwagger();
+
+app.UseSwaggerUI(options =>
+{
+    options.SwaggerEndpoint(
+        "/swagger/v1/swagger.json",
+        "Order Management API V1");
+});
+
+app.UseHttpsRedirection();
 
 app.UseCors("NexoraPolicy");
 
+app.UseAuthorization();
 
-
-    app.UseSwagger();
-    app.UseSwaggerUI();
-    //app.MapOpenApi();
-
-app.UseHttpsRedirection();
-app.UseCors();
 app.MapControllers();
 
 app.Run();
+
